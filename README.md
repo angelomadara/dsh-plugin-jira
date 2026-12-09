@@ -1,5 +1,9 @@
 # dsh-plugin-jira
 
+[![dsh.so risk](https://cdn.dsh.so/badge/dsh-plugin-jira.svg)](https://www.dsh.so/artifact/dsh-plugin-jira/?ref=badge)
+[![dsh.so install · dsh 0.2.3-alpha.2](https://cdn.dsh.so/badge/install/dsh-plugin-jira@0.2.3-alpha.2.svg)](https://www.dsh.so/artifact/dsh-plugin-jira/?ref=badge-install)
+[![dsh.so install · dsh 0.2.2-rc.5](https://cdn.dsh.so/badge/install/dsh-plugin-jira@0.2.2-rc.5.svg)](https://www.dsh.so/artifact/dsh-plugin-jira/?ref=badge-install)
+
 **Turn a Jira ticket into a reviewed branch — without leaving DeepSeek Harness.**
 
 Fetch the ticket, branch from your base branch, hand the agent a fix brief, post
