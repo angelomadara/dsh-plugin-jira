@@ -12,7 +12,7 @@ import { baseBranch, ensureWorktree, findTicketWorktree } from './lib/git.js'
 import { renderIssue } from './lib/jira.js'
 import { downloadAttachments } from './lib/attachments.js'
 import { branchName, keyFromBranch, repoConfig } from './lib/repo.js'
-import { buildRequestBody, commitTicketChanges, extractSection, parseRemote, parseTargets } from './lib/requests.js'
+import { buildRequestBody, closeoutComment, commitTicketChanges, extractSection, parseCloseoutInput, parseRemote, parseTargets } from './lib/requests.js'
 
 const cwd = mkdtempSync(join(tmpdir(), 'jira-plugin-'))
 const git = (...args) => execFileSync('git', args, { cwd, stdio: 'pipe' })
@@ -60,6 +60,7 @@ assert.equal(registered.commands['jira-check'].name, 'jira-check')
 assert.equal(registered.commands['jira-comment'].name, 'jira-comment')
 assert.equal(registered.commands['jira-mr'].name, 'jira-mr')
 assert.equal(registered.commands['jira-pr'].name, 'jira-pr')
+assert.equal(registered.commands['jira-closeout'].name, 'jira-closeout')
 assert.equal(registered.tools.jira_ticket.name, 'jira_ticket')
 assert.equal(registered.tools.jira_comment.name, 'jira_comment')
 
@@ -287,6 +288,28 @@ assert.deepEqual(parseTargets(' dev  staging main ', 'dev'), ['dev', 'staging', 
 assert.deepEqual(parseTargets('dev dev', 'dev'), ['dev'])
 assert.throws(() => parseTargets('dev;rm', 'dev'), /invalid target/)
 
+// /jira-closeout: targets first, optional --transition tail (status may contain spaces).
+assert.deepEqual(parseCloseoutInput('', 'dev', 'In Review'), { targets: ['dev'], transition: 'In Review' })
+assert.deepEqual(parseCloseoutInput(' dev staging --transition Code Review', 'dev', 'In Review'), {
+  targets: ['dev', 'staging'],
+  transition: 'Code Review',
+})
+assert.deepEqual(parseCloseoutInput('--transition Done', 'dev', 'In Review'), { targets: ['dev'], transition: 'Done' })
+assert.throws(() => parseCloseoutInput('dev --transition', 'dev', 'In Review'), /needs a status name/)
+const closeoutBody = closeoutComment({
+  key: 'QUBE-1',
+  report,
+  results: [
+    { target: 'dev', url: 'https://github.com/o/r/pull/3', provider: 'github', action: 'pull request', existing: false },
+    { target: 'main', error: 'boom' },
+  ],
+})
+assert.match(closeoutBody, /\*\*Root cause\*\*\nThe cache key ignored the DB\./)
+assert.match(closeoutBody, /\*\*Test plan\*\*\n- run node test\.js/)
+assert.match(closeoutBody, /- \[pull request → dev\]\(https:\/\/github\.com\/o\/r\/pull\/3\) \(opened\)/)
+assert.doesNotMatch(closeoutBody, /main/)
+assert.match(closeoutComment({ key: 'QUBE-1', report: '', results: [] }), /See docs\/jira\/QUBE-1\.md\./)
+
 // Auto-commit: tracked changes + the ticket report, but not unrelated untracked files.
 const autoDir = mkdtempSync(join(tmpdir(), 'jira-auto-'))
 const autoGit = (...args) => execFileSync('git', args, { cwd: autoDir, encoding: 'utf8' })
@@ -316,6 +339,7 @@ writeFileSync(join(configDir, '.dsh-jira.json'), JSON.stringify({
 }))
 const repo = repoConfig(configDir)
 assert.equal(repo.base, 'develop')
+assert.equal(repo.closeoutTransition, 'In Review')
 assert.equal(branchName(repo, 'QUBE-1', 'Fix the total!'), 'feature/QUBE-1-fix-the-total')
 assert.equal(keyFromBranch('feature/QUBE-1-fix-the-total'), 'QUBE-1')
 assert.equal(repo.fields.acceptanceCriteria, 'customfield_10001')
