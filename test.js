@@ -12,7 +12,8 @@ import { baseBranch, ensureWorktree, findTicketWorktree } from './lib/git.js'
 import { renderIssue } from './lib/jira.js'
 import { downloadAttachments } from './lib/attachments.js'
 import { branchName, keyFromBranch, repoConfig } from './lib/repo.js'
-import { buildRequestBody, closeoutComment, commitTicketChanges, extractSection, parseCloseoutInput, parseRemote, parseTargets } from './lib/requests.js'
+import { buildRequestBody, closeoutComment, commitTicketChanges,linkCommentText, extractSection, parseCloseoutInput, parseRemote, parseTargets } from './lib/requests.js'
+
 
 const cwd = mkdtempSync(join(tmpdir(), 'jira-plugin-'))
 const git = (...args) => execFileSync('git', args, { cwd, stdio: 'pipe' })
@@ -281,6 +282,38 @@ assert.match(prBody, /\[QUBE-1 — Fix it\]\(https:\/\/example\.atlassian\.net\/
 assert.match(prBody, /The cache key ignored the DB\./)
 assert.match(prBody, /- run node test\.js/)
 assert.match(prBody, /\*\*Branch:\*\* `QUBE-1` → `dev`/)
+
+// PR/MR links are posted back to the ticket as a comment (GitHub and GitLab wording).
+const githubEntry = { target: 'dev', url: 'https://github.com/o/r/pull/3', provider: 'github', action: 'pull request', existing: false }
+const gitlabEntry = { target: 'staging', url: 'https://gitlab.example/g/r/-/merge_requests/7', provider: 'gitlab', action: 'merge request', existing: true }
+const links = linkCommentText([githubEntry, gitlabEntry, { target: 'main', error: 'boom' }])
+assert.match(links, /\[pull request → dev\]\(https:\/\/github\.com\/o\/r\/pull\/3\) \(opened\)/)
+assert.match(links, /\[merge request → staging\]\(https:\/\/gitlab\.example\/g\/r\/-\/merge_requests\/7\) \(already open\)/)
+assert.doesNotMatch(links, /main/)
+assert.equal(linkCommentText([{ target: 'dev', error: 'boom' }]), '')
+
+let linkRequest
+globalThis.fetch = async (url, init) => {
+  linkRequest = { url, init }
+  return { ok: true, json: async () => ({ id: '555' }) }
+}
+const posted = await postRequestLinks({ site: 'https://example.atlassian.net', authorization: 'Basic x' }, 'QUBE-1', [githubEntry])
+assert.match(posted, /pull request → dev/)
+assert.match(linkRequest.url, /\/rest\/api\/3\/issue\/QUBE-1\/comment$/)
+const linkAdf = JSON.parse(linkRequest.init.body).body
+const linkNodes = []
+const collectLinks = (node) => {
+  if (!node || typeof node !== 'object') return
+  if (Array.isArray(node)) return node.forEach(collectLinks)
+  if (node.marks?.[0]?.type === 'link') linkNodes.push(node)
+  collectLinks(node.content)
+}
+collectLinks(linkAdf)
+assert.equal(linkNodes[0].marks[0].attrs.href, 'https://github.com/o/r/pull/3')
+
+// A rejected link comment throws; the caller keeps the request results.
+globalThis.fetch = async () => ({ ok: false, status: 403, text: async () => 'forbidden' })
+await assert.rejects(() => postRequestLinks({ site: 'https://example.atlassian.net', authorization: 'Basic x' }, 'QUBE-1', [githubEntry]), /Jira 403 commenting on QUBE-1/)
 
 // One command can target several branches.
 assert.deepEqual(parseTargets('', 'dev'), ['dev'])
