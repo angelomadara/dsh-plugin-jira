@@ -12,7 +12,7 @@ import { baseBranch, ensureWorktree, findTicketWorktree } from './lib/git.js'
 import { renderIssue } from './lib/jira.js'
 import { downloadAttachments } from './lib/attachments.js'
 import { branchName, keyFromBranch, repoConfig } from './lib/repo.js'
-import { buildRequestBody, closeoutComment, commitTicketChanges,linkCommentText, extractSection, parseCloseoutInput, parseRemote, parseTargets } from './lib/requests.js'
+import { buildRequestBody, closeoutComment, commitTicketChanges, linkCommentText, extractSection, parseCloseoutInput, parseRemote, parseTargets, postRequestLinks } from './lib/requests.js'
 
 
 const cwd = mkdtempSync(join(tmpdir(), 'jira-plugin-'))
