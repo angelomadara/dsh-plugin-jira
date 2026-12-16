@@ -173,6 +173,12 @@ links), then transitions the ticket to `In Review` — or whatever
 `--transition <status>` / `closeoutTransition` names. A failed transition or
 comment is reported without hiding the request results.
 
+`/jira-closeout` runs those steps in one command: it opens the request(s) for
+the given targets, posts a summary comment (root cause, test plan, request
+links), then transitions the ticket to `In Review` — or whatever
+`--transition <status>` / `closeoutTransition` names. A failed transition or
+comment is reported without hiding the request results.
+
 ## Configuration
 
 Optional `.dsh-jira.json` at the repository root:
