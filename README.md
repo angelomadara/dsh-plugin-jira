@@ -39,6 +39,12 @@ GitLab MRs, on `dsh` 0.2.x.
   link, the report's root cause, and its test plan, opens one request per
   target, and posts the request link(s) back to the ticket.
 
+## In action
+
+![The /jira-do flow — from Jira ticket to fix brief](https://raw.githubusercontent.com/angelomadara/dsh-plugin-jira/main/assets/jira-do.png)
+
+![The /jira-mr flow — commit, push, open requests](https://raw.githubusercontent.com/angelomadara/dsh-plugin-jira/main/assets/jira-mr.png)
+
 ## Install
 
 From the repo (Desktop **Plugins → install**, or a CLI profile):
