@@ -121,6 +121,7 @@ run the tests, write `docs/jira/QUBE-212.md`, do **not** commit or push.
 | Show a screenshot | attach an image + `/jira-comment` | Uploaded and embedded in the comment. |
 | Summarize the branch | `/jira-comment` (no text) | The agent reads the diff and posts the summary. |
 | Open the request | `/jira-mr dev staging main` | One commit + push, one PR/MR per target. |
+| Finish in one go | `/jira-closeout dev staging --transition In Review` | Commit + push, open requests, post the summary comment, move the ticket. |
 | Move the ticket | `/jira-transition QUBE-212 "In Review"` | Lists transitions if no status is given. |
 
 ## Commands
@@ -134,6 +135,7 @@ run the tests, write `docs/jira/QUBE-212.md`, do **not** commit or push.
 | `/jira-comment [KEY] [text]` | Comment; screenshots allowed; no text = agent summary. |
 | `/jira-mr [target...]` | GitLab MR(s) from the ticket branch; defaults to the base branch. |
 | `/jira-pr [target...]` | GitHub PR(s) — same behavior, picked from `origin`. |
+| `/jira-closeout [targets...] [--transition status]` | Finish: requests + summary comment + transition (default `In Review`, configurable via `closeoutTransition`). |
 
 ## Tools for the agent
 
@@ -159,6 +161,12 @@ plan** in the description, and keep the full report in a collapsible block.
 Commit the report with the branch — the request commands commit the whole
 working tree (`git add -A`, gitignored files excluded) before pushing.
 
+`/jira-closeout` runs those steps in one command: it opens the request(s) for
+the given targets, posts a summary comment (root cause, test plan, request
+links), then transitions the ticket to `In Review` — or whatever
+`--transition <status>` / `closeoutTransition` names. A failed transition or
+comment is reported without hiding the request results.
+
 ## Configuration
 
 Optional `.dsh-jira.json` at the repository root:
@@ -171,6 +179,7 @@ Optional `.dsh-jira.json` at the repository root:
   "allowDirty": false,
   "downloadAttachments": true,
   "provider": "gitlab",
+  "closeoutTransition": "In Review",
   "fields": {
     "acceptanceCriteria": "customfield_10001",
     "storyPoints": "customfield_10002",
@@ -188,6 +197,7 @@ Optional `.dsh-jira.json` at the repository root:
 | `allowDirty` | `false` | Allow switching with tracked changes. |
 | `downloadAttachments` | `true` | Download attachments into `docs/jira/<KEY>/` (10 MB/file). |
 | `provider` | auto | `github` or `gitlab` when the host name doesn't say. |
+| `closeoutTransition` | `In Review` | Status `/jira-closeout` moves the ticket to. |
 | `fields` | `{}` | Friendly label → Jira custom field id. |
 
 ## Credentials
