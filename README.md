@@ -1,5 +1,9 @@
 # dsh-plugin-jira
 
+[![dsh.so risk](https://cdn.dsh.so/badge/dsh-plugin-jira.svg)](https://www.dsh.so/artifact/dsh-plugin-jira/?ref=badge)
+[![dsh.so install · dsh 0.2.3-alpha.2](https://cdn.dsh.so/badge/install/dsh-plugin-jira@0.2.3-alpha.2.svg)](https://www.dsh.so/artifact/dsh-plugin-jira/?ref=badge-install)
+[![dsh.so install · dsh 0.2.2-rc.5](https://cdn.dsh.so/badge/install/dsh-plugin-jira@0.2.2-rc.5.svg)](https://www.dsh.so/artifact/dsh-plugin-jira/?ref=badge-install)
+
 **Turn a Jira ticket into a reviewed branch — without leaving DeepSeek Harness.**
 
 Fetch the ticket, branch from your base branch, hand the agent a fix brief, post
@@ -166,6 +170,12 @@ After opening (or reusing) each request they comment its link on the ticket —
 one link per target — and if that comment fails the request itself is still
 reported. Commit the report with the branch — the request commands commit the
 whole working tree (`git add -A`, gitignored files excluded) before pushing.
+
+`/jira-closeout` runs those steps in one command: it opens the request(s) for
+the given targets, posts a summary comment (root cause, test plan, request
+links), then transitions the ticket to `In Review` — or whatever
+`--transition <status>` / `closeoutTransition` names. A failed transition or
+comment is reported without hiding the request results.
 
 `/jira-closeout` runs those steps in one command: it opens the request(s) for
 the given targets, posts a summary comment (root cause, test plan, request
