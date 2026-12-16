@@ -86,6 +86,10 @@ Remove it from the Plugins page, or `dsh plugin --profile web remove dsh-plugin-
    `https://jira.example.com/jira` if your instance uses one), leave **Email**
    blank, paste the token, then **Save → Check connection**.
 
+Data Center is detected from the blank email: the plugin uses REST API v2,
+treats descriptions/comments as plain text, and links comment attachments
+instead of embedding them.
+
 The token lives in the DSH credential store, never in this repository or the
 settings files. **Check connection** runs `/jira-check` and reports the account
 and the projects the token can see.
@@ -121,6 +125,7 @@ run the tests, write `docs/jira/QUBE-212.md`, do **not** commit or push.
 | Show a screenshot | attach an image + `/jira-comment` | Uploaded and embedded in the comment. |
 | Summarize the branch | `/jira-comment` (no text) | The agent reads the diff and posts the summary. |
 | Open the request | `/jira-mr dev staging main` | One commit + push, one PR/MR per target, links posted on the ticket. |
+| Finish in one go | `/jira-closeout dev staging --transition In Review` | Commit + push, open requests, post the summary comment, move the ticket. |
 | Move the ticket | `/jira-transition QUBE-212 "In Review"` | Lists transitions if no status is given. |
 
 ## Commands
@@ -134,6 +139,7 @@ run the tests, write `docs/jira/QUBE-212.md`, do **not** commit or push.
 | `/jira-comment [KEY] [text]` | Comment; screenshots allowed; no text = agent summary. |
 | `/jira-mr [target...]` | GitLab MR(s) from the ticket branch; defaults to the base branch. |
 | `/jira-pr [target...]` | GitHub PR(s) — same behavior, picked from `origin`. |
+| `/jira-closeout [targets...] [--transition status]` | Finish: requests + summary comment + transition (default `In Review`, configurable via `closeoutTransition`). |
 
 ## Tools for the agent
 
@@ -161,6 +167,12 @@ one link per target — and if that comment fails the request itself is still
 reported. Commit the report with the branch — the request commands commit the
 whole working tree (`git add -A`, gitignored files excluded) before pushing.
 
+`/jira-closeout` runs those steps in one command: it opens the request(s) for
+the given targets, posts a summary comment (root cause, test plan, request
+links), then transitions the ticket to `In Review` — or whatever
+`--transition <status>` / `closeoutTransition` names. A failed transition or
+comment is reported without hiding the request results.
+
 ## Configuration
 
 Optional `.dsh-jira.json` at the repository root:
@@ -173,6 +185,7 @@ Optional `.dsh-jira.json` at the repository root:
   "allowDirty": false,
   "downloadAttachments": true,
   "provider": "gitlab",
+  "closeoutTransition": "In Review",
   "fields": {
     "acceptanceCriteria": "customfield_10001",
     "storyPoints": "customfield_10002",
@@ -190,6 +203,7 @@ Optional `.dsh-jira.json` at the repository root:
 | `allowDirty` | `false` | Allow switching with tracked changes. |
 | `downloadAttachments` | `true` | Download attachments into `docs/jira/<KEY>/` (10 MB/file). |
 | `provider` | auto | `github` or `gitlab` when the host name doesn't say. |
+| `closeoutTransition` | `In Review` | Status `/jira-closeout` moves the ticket to. |
 | `fields` | `{}` | Friendly label → Jira custom field id. |
 
 ## Credentials
@@ -200,7 +214,8 @@ resolve, so CI/headless can skip the page.
 
 - `JIRA_EMAIL` + `JIRA_API_TOKEN` → `Basic` auth (Jira Cloud API token).
 - `JIRA_EMAIL` blank → `JIRA_API_TOKEN` as `Bearer` (Data Center PAT), unless it
-  already starts with `Basic `.
+  already starts with `Basic `. Data Center uses `/rest/api/2` with plain-text
+  descriptions and comments; Cloud uses `/rest/api/3` with ADF.
 - The site URL must be `https` (plain `http` only for localhost).
 
 For `/jira-mr`, GitLab auth comes from `GITLAB_TOKEN` (credential store or
@@ -227,7 +242,7 @@ lib/requests.js     GitHub PR / GitLab MR from the change report
 lib/repo.js         .dsh-jira.json: base, branch, worktree, fields
 lib/attachments.js  download/upload attachments; composer images → comment media
 lib/adf.js          Markdown → Atlassian Document Format
-lib/jira.js         REST v3: issues, comments, search, transitions, rich rendering
+lib/jira.js         REST v3 (Cloud) / v2 (Data Center): issues, comments, search, transitions, rich rendering
 lib/git.js          branch/worktree prep, dirty guard, diff and status
 lib/prompts.js      agent hand-off prompts
 lib/commands.js     the slash commands

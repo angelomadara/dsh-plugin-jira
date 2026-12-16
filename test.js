@@ -12,7 +12,8 @@ import { baseBranch, ensureWorktree, findTicketWorktree } from './lib/git.js'
 import { renderIssue } from './lib/jira.js'
 import { downloadAttachments } from './lib/attachments.js'
 import { branchName, keyFromBranch, repoConfig } from './lib/repo.js'
-import { buildRequestBody, commitTicketChanges, extractSection, linkCommentText, parseRemote, parseTargets, postRequestLinks } from './lib/requests.js'
+import { buildRequestBody, closeoutComment, commitTicketChanges,linkCommentText, extractSection, parseCloseoutInput, parseRemote, parseTargets } from './lib/requests.js'
+
 
 const cwd = mkdtempSync(join(tmpdir(), 'jira-plugin-'))
 const git = (...args) => execFileSync('git', args, { cwd, stdio: 'pipe' })
@@ -51,7 +52,7 @@ const ctx = {
   commands: { register: (definition) => { registered.commands[definition.name] = definition } },
   tools: { register: (definition) => { registered.tools[definition.name] = definition } },
   credentials: {
-    resolve: async (ref) => ({ value: { JIRA_SITE: 'https://example.atlassian.net', JIRA_API_TOKEN: 'blob' }[ref] }),
+    resolve: async (ref) => ({ value: { JIRA_SITE: 'https://example.atlassian.net', JIRA_EMAIL: 'dev@example.com', JIRA_API_TOKEN: 'blob' }[ref] }),
   },
 }
 apply(ctx)
@@ -60,6 +61,7 @@ assert.equal(registered.commands['jira-check'].name, 'jira-check')
 assert.equal(registered.commands['jira-comment'].name, 'jira-comment')
 assert.equal(registered.commands['jira-mr'].name, 'jira-mr')
 assert.equal(registered.commands['jira-pr'].name, 'jira-pr')
+assert.equal(registered.commands['jira-closeout'].name, 'jira-closeout')
 assert.equal(registered.tools.jira_ticket.name, 'jira_ticket')
 assert.equal(registered.tools.jira_comment.name, 'jira_comment')
 
@@ -84,7 +86,7 @@ assert.equal(tool.key, 'QUBE-1')
 assert.match(tool.text, /After a discount the total is wrong/)
 assert.match(lastCommentUrl, /\/rest\/api\/3\/issue\/QUBE-1\/comment\?/)
 assert.match(lastCommentUrl, /startAt=0&maxResults=100/)
-assert.equal(lastRequest.init.headers.authorization, 'Bearer blob')
+assert.equal(lastRequest.init.headers.authorization, 'Basic ' + Buffer.from('dev@example.com:blob').toString('base64'))
 
 // /jira-check names the token's account and its visible projects, and turns a 401 into one clear fix.
 globalThis.fetch = async (url) => url.endsWith('/myself')
@@ -319,6 +321,28 @@ assert.deepEqual(parseTargets(' dev  staging main ', 'dev'), ['dev', 'staging', 
 assert.deepEqual(parseTargets('dev dev', 'dev'), ['dev'])
 assert.throws(() => parseTargets('dev;rm', 'dev'), /invalid target/)
 
+// /jira-closeout: targets first, optional --transition tail (status may contain spaces).
+assert.deepEqual(parseCloseoutInput('', 'dev', 'In Review'), { targets: ['dev'], transition: 'In Review' })
+assert.deepEqual(parseCloseoutInput(' dev staging --transition Code Review', 'dev', 'In Review'), {
+  targets: ['dev', 'staging'],
+  transition: 'Code Review',
+})
+assert.deepEqual(parseCloseoutInput('--transition Done', 'dev', 'In Review'), { targets: ['dev'], transition: 'Done' })
+assert.throws(() => parseCloseoutInput('dev --transition', 'dev', 'In Review'), /needs a status name/)
+const closeoutBody = closeoutComment({
+  key: 'QUBE-1',
+  report,
+  results: [
+    { target: 'dev', url: 'https://github.com/o/r/pull/3', provider: 'github', action: 'pull request', existing: false },
+    { target: 'main', error: 'boom' },
+  ],
+})
+assert.match(closeoutBody, /\*\*Root cause\*\*\nThe cache key ignored the DB\./)
+assert.match(closeoutBody, /\*\*Test plan\*\*\n- run node test\.js/)
+assert.match(closeoutBody, /- \[pull request → dev\]\(https:\/\/github\.com\/o\/r\/pull\/3\) \(opened\)/)
+assert.doesNotMatch(closeoutBody, /main/)
+assert.match(closeoutComment({ key: 'QUBE-1', report: '', results: [] }), /See docs\/jira\/QUBE-1\.md\./)
+
 // Auto-commit: tracked changes + the ticket report, but not unrelated untracked files.
 const autoDir = mkdtempSync(join(tmpdir(), 'jira-auto-'))
 const autoGit = (...args) => execFileSync('git', args, { cwd: autoDir, encoding: 'utf8' })
@@ -348,6 +372,7 @@ writeFileSync(join(configDir, '.dsh-jira.json'), JSON.stringify({
 }))
 const repo = repoConfig(configDir)
 assert.equal(repo.base, 'develop')
+assert.equal(repo.closeoutTransition, 'In Review')
 assert.equal(branchName(repo, 'QUBE-1', 'Fix the total!'), 'feature/QUBE-1-fix-the-total')
 assert.equal(keyFromBranch('feature/QUBE-1-fix-the-total'), 'QUBE-1')
 assert.equal(repo.fields.acceptanceCriteria, 'customfield_10001')
@@ -387,6 +412,51 @@ const downloaded = await downloadAttachments(
 )
 assert.equal(downloaded.files.length, 1)
 assert.ok(existsSync(join(attachDir, 'docs', 'jira', 'QUBE-2', '9-evil.txt')))
+
+// Data Center (blank email → Bearer PAT) uses REST v2 and plain-text comments.
+const dcRegistered = { commands: {}, tools: {} }
+const dcCtx = {
+  commands: { register: (definition) => { dcRegistered.commands[definition.name] = definition } },
+  tools: { register: (definition) => { dcRegistered.tools[definition.name] = definition } },
+  credentials: {
+    resolve: async (ref) => ({ value: { JIRA_SITE: 'https://jira.example.com', JIRA_API_TOKEN: 'dc-pat' }[ref] }),
+  },
+}
+apply(dcCtx)
+const dcIssue = {
+  key: 'QUBE-1',
+  fields: { summary: 'DC ticket', description: 'Plain text description', status: { name: 'To Do' }, issuetype: { name: 'Bug' }, comment: { comments: [] } },
+}
+let dcRequest
+const dcUrls = []
+globalThis.fetch = async (url, init) => {
+  dcRequest = { url, init }
+  dcUrls.push(url)
+  if (url.includes('/comment?')) return { ok: true, json: async () => ({ total: 0, comments: [] }) }
+  if (url.endsWith('/comment')) return { ok: true, json: async () => ({ id: '77' }) }
+  if (url.includes('/search?')) return { ok: true, json: async () => ({ total: 0, issues: [] }) }
+  if (url.includes('/transitions')) return { ok: true, json: async () => ({ transitions: [] }) }
+  if (url.endsWith('/attachments')) return { ok: true, json: async () => ([{ id: '78', filename: 'shot.png', content: 'https://jira.example.com/secure/attachment/78/shot.png' }]) }
+  return { ok: true, json: async () => dcIssue }
+}
+const dcTicket = await dcRegistered.tools.jira_ticket.execute({ key: 'QUBE-1' })
+assert.ok(dcUrls.some((url) => /\/rest\/api\/2\/issue\/QUBE-1\?/.test(url)))
+assert.ok(dcUrls.some((url) => /\/rest\/api\/2\/issue\/QUBE-1\/comment\?/.test(url)))
+assert.equal(dcRequest.init.headers.authorization, 'Bearer dc-pat')
+assert.match(dcTicket.text, /Plain text description/)
+const dcSearch = await dcRegistered.tools.jira_search.execute({ jql: 'project = QUBE' })
+assert.match(dcRequest.url, /\/rest\/api\/2\/search\?/)
+assert.match(dcSearch.text, /No issues for: project = QUBE/)
+const dcTransitions = await dcRegistered.tools.jira_transition.execute({ key: 'QUBE-1' })
+assert.match(dcRequest.url, /\/rest\/api\/2\/issue\/QUBE-1\/transitions$/)
+assert.equal(dcTransitions.text, 'QUBE-1: no transitions available.')
+const dcComment = await dcRegistered.tools.jira_comment.execute({ key: 'QUBE-1', body: 'DC comment', attachments: [imagePath] })
+assert.equal(dcComment.id, '77')
+assert.match(dcRequest.url, /\/rest\/api\/2\/issue\/QUBE-1\/comment$/)
+const dcBody = JSON.parse(dcRequest.init.body).body
+assert.equal(typeof dcBody, 'string')
+assert.match(dcBody, /DC comment/)
+assert.match(dcBody, /shot\.png: https:\/\/jira\.example\.com\/secure\/attachment\/78\/shot\.png/)
 
 // Worktree mode creates the tree without switching the current checkout, then cleans up.
 const worktree = ensureWorktree(cwd, 'QUBE-7', 'dev')
