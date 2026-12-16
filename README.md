@@ -86,6 +86,10 @@ Remove it from the Plugins page, or `dsh plugin --profile web remove dsh-plugin-
    `https://jira.example.com/jira` if your instance uses one), leave **Email**
    blank, paste the token, then **Save → Check connection**.
 
+Data Center is detected from the blank email: the plugin uses REST API v2,
+treats descriptions/comments as plain text, and links comment attachments
+instead of embedding them.
+
 The token lives in the DSH credential store, never in this repository or the
 settings files. **Check connection** runs `/jira-check` and reports the account
 and the projects the token can see.
@@ -208,7 +212,8 @@ resolve, so CI/headless can skip the page.
 
 - `JIRA_EMAIL` + `JIRA_API_TOKEN` → `Basic` auth (Jira Cloud API token).
 - `JIRA_EMAIL` blank → `JIRA_API_TOKEN` as `Bearer` (Data Center PAT), unless it
-  already starts with `Basic `.
+  already starts with `Basic `. Data Center uses `/rest/api/2` with plain-text
+  descriptions and comments; Cloud uses `/rest/api/3` with ADF.
 - The site URL must be `https` (plain `http` only for localhost).
 
 For `/jira-mr`, GitLab auth comes from `GITLAB_TOKEN` (credential store or
@@ -235,7 +240,7 @@ lib/requests.js     GitHub PR / GitLab MR from the change report
 lib/repo.js         .dsh-jira.json: base, branch, worktree, fields
 lib/attachments.js  download/upload attachments; composer images → comment media
 lib/adf.js          Markdown → Atlassian Document Format
-lib/jira.js         REST v3: issues, comments, search, transitions, rich rendering
+lib/jira.js         REST v3 (Cloud) / v2 (Data Center): issues, comments, search, transitions, rich rendering
 lib/git.js          branch/worktree prep, dirty guard, diff and status
 lib/prompts.js      agent hand-off prompts
 lib/commands.js     the slash commands
