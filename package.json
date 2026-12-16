@@ -13,7 +13,8 @@
     "lib/*.js",
     "client.js",
     "cordis.patch.yml",
-    "README.md"
+    "README.md",
+    "assets/icon-180.png"
   ],
   "license": "MIT",
   "author": "Angelo Madara",
@@ -43,5 +44,6 @@
     "client": {
       "platform": "web"
     }
-  }
+  },
+  "icon": "assets/icon-180.png"
 }
