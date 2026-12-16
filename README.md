@@ -36,8 +36,8 @@ GitLab MRs, on `dsh` 0.2.x.
 - **Comments are two-way.** Post text, drop screenshots in the composer, or let
   the agent read the branch diff and write the summary itself.
 - **The PR writes itself.** `/jira-mr` builds the description from the ticket
-  link, the report's root cause, and its test plan, then opens one request per
-  target.
+  link, the report's root cause, and its test plan, opens one request per
+  target, and posts the request link(s) back to the ticket.
 
 ## Install
 
@@ -128,7 +128,7 @@ run the tests, write `docs/jira/QUBE-212.md`, do **not** commit or push.
 | Report progress | `/jira-comment QUBE-212 Fixed the rounding` | Posts directly. |
 | Show a screenshot | attach an image + `/jira-comment` | Uploaded and embedded in the comment. |
 | Summarize the branch | `/jira-comment` (no text) | The agent reads the diff and posts the summary. |
-| Open the request | `/jira-mr dev staging main` | One commit + push, one PR/MR per target. |
+| Open the request | `/jira-mr dev staging main` | One commit + push, one PR/MR per target, links posted on the ticket. |
 | Finish in one go | `/jira-closeout dev staging --transition In Review` | Commit + push, open requests, post the summary comment, move the ticket. |
 | Move the ticket | `/jira-transition QUBE-212 "In Review"` | Lists transitions if no status is given. |
 
@@ -166,8 +166,22 @@ run the tests, write `docs/jira/QUBE-212.md`, do **not** commit or push.
 
 `/jira-mr` and `/jira-pr` read that report, put the **root cause** and **test
 plan** in the description, and keep the full report in a collapsible block.
-Commit the report with the branch — the request commands commit the whole
-working tree (`git add -A`, gitignored files excluded) before pushing.
+After opening (or reusing) each request they comment its link on the ticket —
+one link per target — and if that comment fails the request itself is still
+reported. Commit the report with the branch — the request commands commit the
+whole working tree (`git add -A`, gitignored files excluded) before pushing.
+
+`/jira-closeout` runs those steps in one command: it opens the request(s) for
+the given targets, posts a summary comment (root cause, test plan, request
+links), then transitions the ticket to `In Review` — or whatever
+`--transition <status>` / `closeoutTransition` names. A failed transition or
+comment is reported without hiding the request results.
+
+`/jira-closeout` runs those steps in one command: it opens the request(s) for
+the given targets, posts a summary comment (root cause, test plan, request
+links), then transitions the ticket to `In Review` — or whatever
+`--transition <status>` / `closeoutTransition` names. A failed transition or
+comment is reported without hiding the request results.
 
 `/jira-closeout` runs those steps in one command: it opens the request(s) for
 the given targets, posts a summary comment (root cause, test plan, request
